@@ -23,10 +23,10 @@ Adafruit_ADS1115 ads;
 // Клавиатура 4x4
 const byte ROWS = 4, COLS = 4;
 char keys[ROWS][COLS] = {
-  {'1','2','3','A'},
-  {'4','5','6','B'},
-  {'7','8','9','C'},
-  {'*','0','#','D'}
+    {'1', '2', '3', 'A'},
+    {'4', '5', '6', 'B'},
+    {'7', '8', '9', 'C'},
+    {'*', '0', '#', 'D'},
 };
 byte rowPins[ROWS] = {9, 8, 7, 6};
 byte colPins[COLS] = {5, 4, 3, 2};
@@ -40,78 +40,77 @@ SdFat sd;
 File32 dataFile;
 File32 ddataFile;
 
-static const uint8_t  rrBufferSize      = 4;
-static const float    signalAlpha       = 0.10f;   // базовое EMA сигнала
-static const float    signalWarmupAlpha = 0.3f;   // ускоренное EMA на старте
-static const float    hrAlpha           = 0.08f;   // базовое EMA ЧСС
-static const float    startupAlpha      = 0.22f;   // ускоренное EMA ЧСС первые 2 с
-static const uint16_t warmupTime        = 3500;    // мс – сколько длится «разогрев»
+static const uint8_t rrBufferSize = 4;
+static const float signalAlpha = 0.10f;       // базовое EMA сигнала
+static const float signalWarmupAlpha = 0.3f;  // ускоренное EMA на старте
+static const float hrAlpha = 0.08f;           // базовое EMA ЧСС
+static const float startupAlpha = 0.22f;      // ускоренное EMA ЧСС первые 2 с
+static const uint16_t warmupTime = 3500;      // мс – сколько длится «разогрев»
 
 uint32_t measurementStartTime = 0;                 // Время начала измерения
 static const uint32_t minBeatInterval = 250000UL;  // 250 мс между пиками
-static const uint8_t  rawWindowSize   = 6;
-static const uint16_t chunkSize       = 32;
-static uint8_t        sampleCounter   = 0;
+static const uint8_t rawWindowSize = 6;
+static const uint16_t chunkSize = 32;
+static uint8_t sampleCounter = 0;
 
 struct {
-  bool acquisitionStarted   : 1;
-  bool readyToLog           : 1;
-  bool warmupDone   : 1;  // Новый флаг завершения инициализации
-  volatile bool sampleNow   : 1;
+  bool acquisitionStarted : 1;
+  bool readyToLog : 1;
+  bool warmupDone : 1;  // Новый флаг завершения инициализации
+  volatile bool sampleNow : 1;
   volatile bool bufferReadyToWrite : 1;
-  volatile bool writingInProgress  : 1;
+  volatile bool writingInProgress : 1;
 } flags = {0};
 
-char  bufferA[chunkSize];
-char  bufferB[chunkSize];
+char bufferA[chunkSize];
+char bufferB[chunkSize];
 volatile uint16_t bufferAIndex = 0;
 volatile uint16_t bufferBIndex = 0;
-volatile bool     usingA       = true;
+volatile bool usingA = true;
 
-char  dBuffer[chunkSize];
-volatile uint16_t dBufferIndex       = 0;
-volatile bool     dBufferReadyToWrite = false;
+char dBuffer[chunkSize];
+volatile uint16_t dBufferIndex = 0;
+volatile bool dBufferReadyToWrite = false;
 
 uint32_t lastBufferFlush = 0;
 
 // Таймеры
 uint32_t logStartTime = 0;
-short timer           = 0;
-uint32_t lastKeyTime  = 0;
+short timer = 0;
+uint32_t lastKeyTime = 0;
 
 struct ChannelData {
-  uint8_t  pin;
+  uint8_t pin;
   uint16_t baseThreshold;
 
-  volatile bool     peakDetected;
+  volatile bool peakDetected;
   volatile uint32_t lastPeakTime;
 
   uint32_t rrIntervals[rrBufferSize];
-  uint8_t  rrIndex;
-  uint8_t  rrCount;
-  float    emaHR;
+  uint8_t rrIndex;
+  uint8_t rrCount;
+  float emaHR;
 
-  int16_t  rawBuffer[rawWindowSize];
-  uint8_t  rawIndex;
-  int16_t  filterBuffer[5];
-  uint8_t  filterIndex;
-  int32_t  filterSum;
-  bool     filterFilled;
-  float    emaSignal;
+  int16_t rawBuffer[rawWindowSize];
+  uint8_t rawIndex;
+  int16_t filterBuffer[5];
+  uint8_t filterIndex;
+  int32_t filterSum;
+  bool filterFilled;
+  float emaSignal;
 
-  int16_t  maxSignal;
-  int16_t  minSignal;
+  int16_t maxSignal;
+  int16_t minSignal;
 };
 
 ChannelData channels[2] = {
-  {A6, 540, false, 0, {0}, 0, 0, 0.0f, {0}, 0, {0}, 0, 0, false, 0.0f, 0, 1023},
-  {A2, 510, false, 0, {0}, 0, 0, 0.0f, {0}, 0, {0}, 0, 0, false, 0.0f, 0, 1023}
-};
+    {A6, 540, false, 0, {0}, 0, 0, 0.0f, {0}, 0, {0}, 0, 0, false, 0.0f, 0, 1023},
+    {A2, 510, false, 0, {0}, 0, 0, 0.0f, {0}, 0, {0}, 0, 0, false, 0.0f, 0, 1023}};
 
 void setupTimer1();
 ISR(TIMER1_COMPA_vect, ISR_NOBLOCK);
 void handleSampling();
-int16_t getUltraFilteredSignal(ChannelData &ch);
+int16_t getUltraFilteredSignal(ChannelData& ch);
 void insertionSort(int16_t* arr, uint8_t size);
 void updateLCD();
 void logValue(int16_t bpm1, int16_t bpm2, int16_t rVal);
@@ -119,14 +118,16 @@ void logDate();
 int16_t calculateR();
 float correctResistance(float rMeas_k);
 void flushBuffer();
-inline void resetChannelAmplitude(ChannelData &ch);
+inline void resetChannelAmplitude(ChannelData& ch);
 
 void setup() {
   Serial.begin(115200);
-  if(!sd.begin(10, SD_SCK_MHZ(18))) { }
+  if (!sd.begin(10, SD_SCK_MHZ(18))) {
+  }
   Rtc.Begin();
-  if(!Rtc.GetIsRunning()) Rtc.SetIsRunning(true);
-  if(!ads.begin()) { }
+  if (!Rtc.GetIsRunning()) Rtc.SetIsRunning(true);
+  if (!ads.begin()) {
+  }
   ads.setGain(GAIN_TWOTHIRDS);
 
   lcd.init();
@@ -141,33 +142,32 @@ void setup() {
 void loop() {
   uint32_t now = millis();
 
-  if (flags.acquisitionStarted && !flags.warmupDone && 
-      (now - measurementStartTime >= warmupTime)) {
+  if (flags.acquisitionStarted && !flags.warmupDone && (now - measurementStartTime >= warmupTime)) {
     flags.warmupDone = true;
-    logStartTime = now; // Сбрасываем время начала логирования
+    logStartTime = now;  // Сбрасываем время начала логирования
     // lcd.clear(); // Очищаем экран для перехода в основной режим
   }
 
   // Старт логирования после первой секунды работы
-  if(!flags.readyToLog && flags.warmupDone && logStartTime && (now - logStartTime > 1000)) {
+  if (!flags.readyToLog && flags.warmupDone && logStartTime && (now - logStartTime > 1000)) {
     flags.readyToLog = true;
     logDate();
     lcd.clear();
   }
 
   // Запись буферов на SD
-  if(flags.bufferReadyToWrite || (now - lastBufferFlush >= 2000)) {
+  if (flags.bufferReadyToWrite || (now - lastBufferFlush >= 2000)) {
     flushBuffer();
   }
 
   char key = keypad.getKey();
-  if(key && (now - lastKeyTime > 200)) {
+  if (key && (now - lastKeyTime > 200)) {
     lastKeyTime = now;
-    switch(key) {
+    switch (key) {
       case '1':
         // --- старт ---
         flags.acquisitionStarted = true;
-        flags.warmupDone = false; // Сбрасываем флаг инициализации
+        flags.warmupDone = false;  // Сбрасываем флаг инициализации
         flags.readyToLog = false;
         logStartTime = now;
         measurementStartTime = now;
@@ -175,11 +175,11 @@ void loop() {
         timer = 0;
 
         // «Праймируем» emaSignal 10‑ю быстрыми замерами
-        for(uint8_t c=0; c<2; c++) {
+        for (uint8_t c = 0; c < 2; c++) {
           long sum = 0;
-          for(uint8_t s=0; s<10; s++) sum += analogRead(channels[c].pin);
+          for (uint8_t s = 0; s < 10; s++) sum += analogRead(channels[c].pin);
           channels[c].emaSignal = sum / 10.0f;
-          channels[c].emaHR     = 0.0f;
+          channels[c].emaHR = 0.0f;
         }
         break;
 
@@ -192,20 +192,20 @@ void loop() {
         lcd.print(F("To start"));
 
         flushBuffer();
-        if(usingA && bufferAIndex) {
+        if (usingA && bufferAIndex) {
           dataFile.write(bufferA, bufferAIndex);
           bufferAIndex = 0;
-        } else if(bufferBIndex) {
+        } else if (bufferBIndex) {
           dataFile.write(bufferB, bufferBIndex);
           bufferBIndex = 0;
         }
-        if(dataFile) {
+        if (dataFile) {
           char endMsg[10];
           snprintf(endMsg, sizeof(endMsg), "%d сек\n", timer);
           dataFile.print(endMsg);
           dataFile.close();
         }
-        if(ddataFile) {
+        if (ddataFile) {
           char endMsg[10];
           snprintf(endMsg, sizeof(endMsg), "%d сек\n", timer);
           ddataFile.print(endMsg);
@@ -215,7 +215,7 @@ void loop() {
     }
   }
 
-  if(flags.acquisitionStarted && flags.sampleNow) {
+  if (flags.acquisitionStarted && flags.sampleNow) {
     handleSampling();
     flags.sampleNow = false;
   }
@@ -223,8 +223,8 @@ void loop() {
   // Обновление LCD + сброс амплитуды
   static uint32_t lastUpdate = 0;
   uint16_t resetInterval = (now - measurementStartTime < 5000) ? 250 : 1000;
-  if(flags.acquisitionStarted && (now - lastUpdate >= resetInterval)) {
-    for(uint8_t i = 0; i < 2; i++) resetChannelAmplitude(channels[i]);
+  if (flags.acquisitionStarted && (now - lastUpdate >= resetInterval)) {
+    for (uint8_t i = 0; i < 2; i++) resetChannelAmplitude(channels[i]);
     updateLCD();
     lastUpdate = now;
   }
@@ -233,21 +233,19 @@ void loop() {
 void setupTimer1() {
   noInterrupts();
   TCCR1A = 0;
-  TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10); // CTC, делитель 64
-  OCR1A  = TIMER1_OCR_VALUE;
+  TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);  // CTC, делитель 64
+  OCR1A = TIMER1_OCR_VALUE;
   TIMSK1 = (1 << OCIE1A);
   interrupts();
 }
 
-ISR(TIMER1_COMPA_vect, ISR_NOBLOCK) {
-  flags.sampleNow = true;
-}
+ISR(TIMER1_COMPA_vect, ISR_NOBLOCK) { flags.sampleNow = true; }
 
 void handleSampling() {
   int16_t filteredVals[2];
 
   for (uint8_t i = 0; i < 2; i++) {
-    ChannelData &ch = channels[i];
+    ChannelData& ch = channels[i];
 
     // Сырой сигнал
     ch.rawBuffer[ch.rawIndex] = analogRead(ch.pin);
@@ -257,22 +255,20 @@ void handleSampling() {
     filteredVals[i] = getUltraFilteredSignal(ch);
 
     // --- EMA сигнала с ускоренной альфой на старте ---
-    float sigAlpha = (millis() - measurementStartTime < warmupTime) ? signalWarmupAlpha : signalAlpha;
+    float sigAlpha =
+        (millis() - measurementStartTime < warmupTime) ? signalWarmupAlpha : signalAlpha;
     ch.emaSignal += sigAlpha * (filteredVals[i] - ch.emaSignal);
 
     if (filteredVals[i] > ch.maxSignal) ch.maxSignal = filteredVals[i];
     if (filteredVals[i] < ch.minSignal) ch.minSignal = filteredVals[i];
 
     uint32_t t = micros();
-    float delta       = fabsf(filteredVals[i] - ch.emaSignal);
-    float dynamicBase = ch.minSignal + (ch.maxSignal - ch.minSignal) * 0.3f; // 30 % от диапазона
-    float dynFactor   = (millis() - measurementStartTime < 3000) ? 0.32f : 0.52f;
+    float delta = fabsf(filteredVals[i] - ch.emaSignal);
+    float dynamicBase = ch.minSignal + (ch.maxSignal - ch.minSignal) * 0.3f;  // 30 % от диапазона
+    float dynFactor = (millis() - measurementStartTime < 3000) ? 0.32f : 0.52f;
 
-    if (ch.emaSignal > dynamicBase &&
-        delta > (ch.maxSignal - ch.minSignal) * dynFactor &&
-        !ch.peakDetected &&
-        (t - ch.lastPeakTime) > minBeatInterval) {
-
+    if (ch.emaSignal > dynamicBase && delta > (ch.maxSignal - ch.minSignal) * dynFactor &&
+        !ch.peakDetected && (t - ch.lastPeakTime) > minBeatInterval) {
       ch.peakDetected = true;
       uint32_t rr = t - ch.lastPeakTime;
       ch.lastPeakTime = t;
@@ -283,7 +279,7 @@ void handleSampling() {
       if (rr > 0) {
         float bpm = 60000000.0f / rr;
         if (bpm >= 40.0f && bpm <= 180.0f) {
-          bool  inStartup   = (millis() - measurementStartTime < 2000);
+          bool inStartup = (millis() - measurementStartTime < 2000);
           float currentAlpha = inStartup ? startupAlpha : hrAlpha;
           ch.emaHR += currentAlpha * (bpm - ch.emaHR);
         }
@@ -304,7 +300,7 @@ void handleSampling() {
   }
 }
 
-int16_t getUltraFilteredSignal(ChannelData &ch) {
+int16_t getUltraFilteredSignal(ChannelData& ch) {
   int16_t temp[rawWindowSize];
   memcpy(temp, ch.rawBuffer, sizeof(temp));
   insertionSort(temp, rawWindowSize);
@@ -318,14 +314,14 @@ int16_t getUltraFilteredSignal(ChannelData &ch) {
 }
 
 void insertionSort(int16_t* arr, uint8_t size) {
-  for(uint8_t i = 1; i < size; i++) {
+  for (uint8_t i = 1; i < size; i++) {
     int16_t key = arr[i];
     int8_t j = i - 1;
-    while(j >= 0 && arr[j] > key) {
-      arr[j+1] = arr[j];
+    while (j >= 0 && arr[j] > key) {
+      arr[j + 1] = arr[j];
       j--;
     }
-    arr[j+1] = key;
+    arr[j + 1] = key;
   }
 }
 
@@ -349,12 +345,13 @@ void updateLCD() {
 
   lcd.clear();
   lcd.setCursor(0, 0);
-  lcd.print(bpm1); lcd.print(" BPM");
+  lcd.print(bpm1);
+  lcd.print(" BPM");
   lcd.setCursor(0, 1);
-  lcd.print(bpm2); lcd.print(" BPM");
-  lcd.setCursor(12,0); 
-  
-  
+  lcd.print(bpm2);
+  lcd.print(" BPM");
+  lcd.setCursor(12, 0);
+
   // Таймер теперь считает только после инициализации
   if (!flags.warmupDone) {
     lcd.print(0);
@@ -362,20 +359,21 @@ void updateLCD() {
     lcd.print(timer);
     timer++;
   }
-  
-  lcd.setCursor(12,1); lcd.print(rVal);
+
+  lcd.setCursor(12, 1);
+  lcd.print(rVal);
 }
 
 void logValue(int16_t bpm1, int16_t bpm2, int16_t rVal) {
   char line[16];
   uint8_t len = snprintf(line, sizeof(line), "%d %d %d\n", bpm1, bpm2, rVal);
   char* tgt = usingA ? bufferA : bufferB;
-  volatile uint16_t &idx = usingA ? bufferAIndex : bufferBIndex;
+  volatile uint16_t& idx = usingA ? bufferAIndex : bufferBIndex;
 
-  if(idx + len < chunkSize) {
+  if (idx + len < chunkSize) {
     memcpy(tgt + idx, line, len);
     idx += len;
-    if(idx >= chunkSize - 16) flags.bufferReadyToWrite = true;
+    if (idx >= chunkSize - 16) flags.bufferReadyToWrite = true;
   }
 }
 
@@ -388,15 +386,15 @@ void flushBuffer() {
   bool localDReady = dBufferReadyToWrite;
   interrupts();
 
-  if(localUsingA && localAIndex) {
+  if (localUsingA && localAIndex) {
     dataFile.write(bufferA, localAIndex);
     bufferAIndex = 0;
-  } else if(localBIndex) {
+  } else if (localBIndex) {
     dataFile.write(bufferB, localBIndex);
     bufferBIndex = 0;
   }
 
-  if(localDIndex && localDReady) {
+  if (localDIndex && localDReady) {
     ddataFile.write(dBuffer, localDIndex);
     dBufferIndex = 0;
     dBufferReadyToWrite = false;
@@ -404,7 +402,7 @@ void flushBuffer() {
 
   flags.bufferReadyToWrite = false;
   lastBufferFlush = millis();
-  usingA = !usingA; // переключаемся на другой буфер
+  usingA = !usingA;  // переключаемся на другой буфер
 }
 
 int16_t calculateR() {
@@ -415,10 +413,10 @@ int16_t calculateR() {
   int16_t adcDiff = ads.readADC_Differential_0_1();
   float voltage = adcDiff * (6.144f / 32768.0f);
   float v = fabsf(voltage);
-  if(v < 0.0001f || v >= 5.0f) return 0;
+  if (v < 0.0001f || v >= 5.0f) return 0;
 
   float R_meas_k = (v * 320.0f) / (5.0f - v);
-  if(R_meas_k < 0.1f) return 0;
+  if (R_meas_k < 0.1f) return 0;
 
   float R_corr_k = correctResistance(R_meas_k);
   int16_t currentVal = (int16_t)(R_corr_k + 0.5f);
@@ -429,26 +427,22 @@ int16_t calculateR() {
 
   int16_t sum = 0;
   uint8_t count = filled ? 3 : index;
-  for(uint8_t i = 0; i < count; i++) sum += rBuffer[i];
+  for (uint8_t i = 0; i < count; i++) sum += rBuffer[i];
   return sum / count;
 }
 
-float correctResistance (float rMeas_k) {
-  if (rMeas_k < 0.1f)           // всё, что ниже 100 Ом – шум
+float correctResistance(float rMeas_k) {
+  if (rMeas_k < 0.1f)  // всё, что ниже 100 Ом – шум
     return rMeas_k;
 
   float lnR = logf(rMeas_k);
-  float lnCorr = 0.00950f*lnR*lnR*lnR
-               - 0.09950f*lnR*lnR
-               + 1.25500f*lnR
-               - 0.12649f;
+  float lnCorr = 0.00950f * lnR * lnR * lnR - 0.09950f * lnR * lnR + 1.25500f * lnR - 0.12649f;
   float Rcorr = expf(lnCorr);
 
-  if (Rcorr < 7)
-    return Rcorr;
+  if (Rcorr < 7) return Rcorr;
 
   float lnRc = logf(Rcorr);
-  float scale = 0.01439f*lnRc*lnRc - 0.05102f*lnRc + 0.74220f;
+  float scale = 0.01439f * lnRc * lnRc - 0.05102f * lnRc + 0.74220f;
   if (Rcorr > 655) {
     return Rcorr * scale * 1.78;
   } else if (Rcorr > 280 && Rcorr < 470) {
@@ -457,8 +451,7 @@ float correctResistance (float rMeas_k) {
   return Rcorr * scale * 1.69;
 }
 
-
-inline void resetChannelAmplitude(ChannelData &ch) {
+inline void resetChannelAmplitude(ChannelData& ch) {
   ch.maxSignal = 0;
   ch.minSignal = 1023;
 }
@@ -467,13 +460,11 @@ void logDate() {
   RtcDateTime now = Rtc.GetDateTime();
   char filename[32];
   char dfilename[33];
-  sprintf(filename,  "%02d%02d%02d_%02d%02d%02d.txt",
-          now.Day(), now.Month(), now.Year() % 100,
+  sprintf(filename, "%02d%02d%02d_%02d%02d%02d.txt", now.Day(), now.Month(), now.Year() % 100,
           now.Hour(), now.Minute(), now.Second());
-  sprintf(dfilename,"D%02d%02d%02d_%02d%02d%02d.txt",
-          now.Day(), now.Month(), now.Year() % 100,
+  sprintf(dfilename, "D%02d%02d%02d_%02d%02d%02d.txt", now.Day(), now.Month(), now.Year() % 100,
           now.Hour(), now.Minute(), now.Second());
 
-  dataFile.open(filename,  O_RDWR | O_CREAT | O_AT_END);
-  ddataFile.open(dfilename,O_RDWR | O_CREAT | O_AT_END);
+  dataFile.open(filename, O_RDWR | O_CREAT | O_AT_END);
+  ddataFile.open(dfilename, O_RDWR | O_CREAT | O_AT_END);
 }
