@@ -7,7 +7,6 @@
 #include <Keypad.h>
 #include <math.h>
 
-// ---------------------- Константы и пины ----------------------
 #define RST_PIN 8
 #define DAT_PIN 7
 #define CLK_PIN 6
@@ -41,7 +40,6 @@ SdFat sd;
 File32 dataFile;
 File32 ddataFile;
 
-// ---------------------- Оптимизированные настройки ----------------------
 static const uint8_t  rrBufferSize      = 4;
 static const float    signalAlpha       = 0.10f;   // базовое EMA сигнала
 static const float    signalWarmupAlpha = 0.3f;   // ускоренное EMA на старте
@@ -55,7 +53,6 @@ static const uint8_t  rawWindowSize   = 6;
 static const uint16_t chunkSize       = 32;
 static uint8_t        sampleCounter   = 0;
 
-// ---------------------- Флаги ----------------------
 struct {
   bool acquisitionStarted   : 1;
   bool readyToLog           : 1;
@@ -82,7 +79,6 @@ uint32_t logStartTime = 0;
 short timer           = 0;
 uint32_t lastKeyTime  = 0;
 
-// ---------------------- Структура канала ----------------------
 struct ChannelData {
   uint8_t  pin;
   uint16_t baseThreshold;
@@ -107,13 +103,11 @@ struct ChannelData {
   int16_t  minSignal;
 };
 
-// ---------------------- Каналы ----------------------
 ChannelData channels[2] = {
   {A6, 540, false, 0, {0}, 0, 0, 0.0f, {0}, 0, {0}, 0, 0, false, 0.0f, 0, 1023},
   {A2, 510, false, 0, {0}, 0, 0, 0.0f, {0}, 0, {0}, 0, 0, false, 0.0f, 0, 1023}
 };
 
-// ---------------------- Прототипы ----------------------
 void setupTimer1();
 ISR(TIMER1_COMPA_vect, ISR_NOBLOCK);
 void handleSampling();
@@ -127,7 +121,6 @@ float correctResistance(float rMeas_k);
 void flushBuffer();
 inline void resetChannelAmplitude(ChannelData &ch);
 
-// ---------------------- SETUP ----------------------
 void setup() {
   Serial.begin(115200);
   if(!sd.begin(10, SD_SCK_MHZ(18))) { }
@@ -145,7 +138,6 @@ void setup() {
   setupTimer1();
 }
 
-// ---------------------- LOOP ----------------------
 void loop() {
   uint32_t now = millis();
 
@@ -168,7 +160,6 @@ void loop() {
     flushBuffer();
   }
 
-  // ------------------ Клавиатура ------------------
   char key = keypad.getKey();
   if(key && (now - lastKeyTime > 200)) {
     lastKeyTime = now;
@@ -224,13 +215,12 @@ void loop() {
     }
   }
 
-  // ------------------ Обработка семплов ------------------
   if(flags.acquisitionStarted && flags.sampleNow) {
     handleSampling();
     flags.sampleNow = false;
   }
 
-  // ------------------ Обновление LCD + сброс амплитуды ------------------
+  // Обновление LCD + сброс амплитуды
   static uint32_t lastUpdate = 0;
   uint16_t resetInterval = (now - measurementStartTime < 5000) ? 250 : 1000;
   if(flags.acquisitionStarted && (now - lastUpdate >= resetInterval)) {
@@ -240,7 +230,6 @@ void loop() {
   }
 }
 
-// ---------------------- ТАЙМЕР ----------------------
 void setupTimer1() {
   noInterrupts();
   TCCR1A = 0;
@@ -254,7 +243,6 @@ ISR(TIMER1_COMPA_vect, ISR_NOBLOCK) {
   flags.sampleNow = true;
 }
 
-// ---------------------- ОБРАБОТКА СЕМПЛОВ ----------------------
 void handleSampling() {
   int16_t filteredVals[2];
 
@@ -272,11 +260,9 @@ void handleSampling() {
     float sigAlpha = (millis() - measurementStartTime < warmupTime) ? signalWarmupAlpha : signalAlpha;
     ch.emaSignal += sigAlpha * (filteredVals[i] - ch.emaSignal);
 
-    // Обновляем амплитуду пика
     if (filteredVals[i] > ch.maxSignal) ch.maxSignal = filteredVals[i];
     if (filteredVals[i] < ch.minSignal) ch.minSignal = filteredVals[i];
 
-    // ------------------ Детектор пика ------------------
     uint32_t t = micros();
     float delta       = fabsf(filteredVals[i] - ch.emaSignal);
     float dynamicBase = ch.minSignal + (ch.maxSignal - ch.minSignal) * 0.3f; // 30 % от диапазона
@@ -318,7 +304,6 @@ void handleSampling() {
   }
 }
 
-// ---------------------- ФИЛЬТРАЦИЯ ----------------------
 int16_t getUltraFilteredSignal(ChannelData &ch) {
   int16_t temp[rawWindowSize];
   memcpy(temp, ch.rawBuffer, sizeof(temp));
@@ -332,7 +317,6 @@ int16_t getUltraFilteredSignal(ChannelData &ch) {
   return (int16_t)filtered;
 }
 
-// ---------------------- СОРТИРОВКА ВСТАВКАМИ ----------------------
 void insertionSort(int16_t* arr, uint8_t size) {
   for(uint8_t i = 1; i < size; i++) {
     int16_t key = arr[i];
@@ -345,7 +329,6 @@ void insertionSort(int16_t* arr, uint8_t size) {
   }
 }
 
-// ---------------------- LCD ----------------------
 void updateLCD() {
   if (!flags.acquisitionStarted) return;
 
@@ -396,7 +379,6 @@ void logValue(int16_t bpm1, int16_t bpm2, int16_t rVal) {
   }
 }
 
-// ---------------------- SD CARD ----------------------
 void flushBuffer() {
   noInterrupts();
   bool localUsingA = usingA;
@@ -425,7 +407,6 @@ void flushBuffer() {
   usingA = !usingA; // переключаемся на другой буфер
 }
 
-// ---------------------- R‑измерение ----------------------
 int16_t calculateR() {
   static int16_t rBuffer[3] = {0};
   static uint8_t index = 0;
@@ -482,7 +463,6 @@ inline void resetChannelAmplitude(ChannelData &ch) {
   ch.minSignal = 1023;
 }
 
-// ---------------------- Логирование даты ----------------------
 void logDate() {
   RtcDateTime now = Rtc.GetDateTime();
   char filename[32];
